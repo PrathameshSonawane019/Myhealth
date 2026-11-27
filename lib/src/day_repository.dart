@@ -145,6 +145,7 @@ extension DayRepository on LocalStore {
     revision: row.read('revision'),
     createdAt: _fromEpoch(row.read('created_at')),
     reason: row.read('rationale'),
+    source: row.read('source'),
     movement: switch (row.readNullable<String>('action_id')) {
       final id? => Movement(
         id: id,
@@ -211,6 +212,9 @@ extension DayRepository on LocalStore {
         'This day’s movement choice is already recorded.',
       );
     }
+    if (await workoutForAction(movement.id) != null) {
+      throw const RuleViolation('Open the workout log to finish this session.');
+    }
     final decision = movementDecision(
       movement,
       await issues(activeOnly: true),
@@ -229,7 +233,9 @@ extension DayRepository on LocalStore {
     }
     var start = movement.start;
     var minutes = movement.minutes;
-    var status = ActionStatus.planned;
+    var status = movement.status == ActionStatus.moved
+        ? ActionStatus.moved
+        : ActionStatus.planned;
     switch (change) {
       case PlanChange.shorten:
         if (shorterMinutes == null ||
@@ -249,6 +255,7 @@ extension DayRepository on LocalStore {
         }
         clock.instantOn(expected.day, newStart);
         start = newStart;
+        status = ActionStatus.moved;
       case PlanChange.rest:
         start = null;
         minutes = null;
@@ -291,16 +298,27 @@ extension DayRepository on LocalStore {
         'The plan changed. Reopen the movement details.',
       );
     }
+    if (await workoutForAction(movement.id) != null) {
+      throw const RuleViolation('Open the workout log to review this session.');
+    }
+    await _recordMovementStatus(movement.id, movement.status, status);
+    return movement.id;
+  });
+
+  Future<void> _recordMovementStatus(
+    String actionId,
+    ActionStatus prior,
+    ActionStatus status,
+  ) async {
     await _sql('UPDATE day_actions SET status = ? WHERE id = ?', [
       status.name,
-      movement.id,
+      actionId,
     ]);
     await _sql(
       '''
       INSERT INTO action_events (id, action_id, prior_status, status, recorded_at) VALUES (?, ?, ?, ?, ?)
     ''',
-      [newId(), movement.id, movement.status.name, status.name, _now],
+      [newId(), actionId, prior.name, status.name, _now],
     );
-    return movement.id;
-  });
+  }
 }

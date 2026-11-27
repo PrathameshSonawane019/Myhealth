@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../ai_contracts.dart';
 import '../ai_gateway.dart';
 import '../ai_service.dart';
+import '../audio.dart';
 import '../capture.dart';
 import '../coach_models.dart';
 import '../domain.dart';
@@ -16,12 +17,17 @@ import '../food.dart';
 import '../food_device.dart';
 import '../fixture_gateway.dart';
 import '../meal_catalog.dart';
+import '../progress.dart';
 import '../recipes.dart';
 import '../shopping.dart';
+import '../steps.dart';
+import '../steps_sync.dart';
 import '../store.dart';
+import '../training.dart';
 import '../voice_device.dart';
 
 part 'capture_screen.dart';
+part 'audio_screen.dart';
 part 'coach_screen.dart';
 part 'components.dart';
 part 'diary_screen.dart';
@@ -31,10 +37,15 @@ part 'grocery_screen.dart';
 part 'hydration_screen.dart';
 part 'meal_suggestions_screen.dart';
 part 'plan_screen.dart';
+part 'progress_screen.dart';
 part 'saved_food_screen.dart';
 part 'setup_screen.dart';
+part 'steps_screen.dart';
 part 'symptom_screen.dart';
 part 'today_screen.dart';
+part 'training_screen.dart';
+part 'walk_screen.dart';
+part 'workout_screen.dart';
 part 'weekly_screen.dart';
 
 class TransformationApp extends StatefulWidget {
@@ -43,11 +54,15 @@ class TransformationApp extends StatefulWidget {
     required this.openStore,
     this.foodDevice = const AndroidFoodDevice(),
     this.voiceDevice = const AndroidVoice(),
+    this.audioDevice = const AndroidAudio(),
+    this.stepsDevice,
     this.aiGateway,
   });
   final Future<LocalStore> Function() openStore;
   final FoodDevice foodDevice;
   final VoiceDevice voiceDevice;
+  final AudioDevice audioDevice;
+  final StepsDevice? stepsDevice;
   final AiGateway? aiGateway;
 
   @override
@@ -69,6 +84,10 @@ class _TransformationAppState extends State<TransformationApp> {
           store: data,
           foodDevice: widget.foodDevice,
           voiceDevice: widget.voiceDevice,
+          audioDevice: widget.audioDevice,
+          stepsDevice:
+              widget.stepsDevice ??
+              (data.mode == StoreMode.personal ? const AndroidSteps() : null),
           gateway:
               widget.aiGateway ??
               (data.mode == StoreMode.fixtures
@@ -98,11 +117,15 @@ class _DiarySession extends StatefulWidget {
     required this.store,
     required this.foodDevice,
     required this.voiceDevice,
+    required this.audioDevice,
+    required this.stepsDevice,
     required this.gateway,
   });
   final LocalStore store;
   final FoodDevice foodDevice;
   final VoiceDevice voiceDevice;
+  final AudioDevice audioDevice;
+  final StepsDevice? stepsDevice;
   final AiGateway gateway;
 
   @override
@@ -112,17 +135,23 @@ class _DiarySession extends StatefulWidget {
 class _DiarySessionState extends State<_DiarySession>
     with WidgetsBindingObserver {
   final _clockSignal = ValueNotifier(0);
+  late final _steps = StepsSync(widget.store, widget.stepsDevice);
   late final Listenable _updates = Listenable.merge([
     widget.store,
     _clockSignal,
   ]);
   Timer? _timer;
+  bool _inForeground = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _inForeground =
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+        AppLifecycleState.resumed;
     _schedule();
+    if (_inForeground) unawaited(_steps.refresh());
     unawaited(_updateReminder(widget.store));
     unawaited(_recoverFoodGallery(widget.store, widget.foodDevice));
   }
@@ -132,15 +161,18 @@ class _DiarySessionState extends State<_DiarySession>
     final millis = widget.store.clock.now.millisecondsSinceEpoch;
     _timer = Timer(Duration(milliseconds: 60000 - millis % 60000), () {
       _clockSignal.value++;
+      if (_inForeground) _steps.refreshIfDue();
       _schedule();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    _inForeground = state == AppLifecycleState.resumed;
+    if (_inForeground) {
       _clockSignal.value++;
       _schedule();
+      unawaited(_steps.refresh());
       unawaited(_updateReminder(widget.store));
     }
   }
@@ -150,6 +182,7 @@ class _DiarySessionState extends State<_DiarySession>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _clockSignal.dispose();
+    _steps.dispose();
     super.dispose();
   }
 
@@ -158,6 +191,8 @@ class _DiarySessionState extends State<_DiarySession>
     widget.store,
     widget.foodDevice,
     widget.voiceDevice,
+    widget.audioDevice,
+    _steps,
     widget.gateway,
     _updates,
     child: _Data<Profile>(
@@ -181,6 +216,8 @@ class _AppScope extends InheritedNotifier<Listenable> {
     this.store,
     this.foodDevice,
     this.voiceDevice,
+    this.audioDevice,
+    this.stepsSync,
     this.gateway,
     Listenable updates, {
     required super.child,
@@ -189,6 +226,8 @@ class _AppScope extends InheritedNotifier<Listenable> {
   final LocalStore store;
   final FoodDevice foodDevice;
   final VoiceDevice voiceDevice;
+  final AudioDevice audioDevice;
+  final StepsSync stepsSync;
   final AiGateway gateway;
   static LocalStore watch(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_AppScope>()!.store;
@@ -198,6 +237,10 @@ class _AppScope extends InheritedNotifier<Listenable> {
       context.getInheritedWidgetOfExactType<_AppScope>()!.foodDevice;
   static VoiceDevice voice(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_AppScope>()!.voiceDevice;
+  static AudioDevice audio(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AppScope>()!.audioDevice;
+  static StepsSync steps(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AppScope>()!.stepsSync;
   static AiService ai(BuildContext context) {
     final scope = context.getInheritedWidgetOfExactType<_AppScope>()!;
     return AiService(scope.store, scope.gateway);
@@ -303,6 +346,15 @@ class _Tabs extends InheritedWidget {
       context.getInheritedWidgetOfExactType<_Tabs>()!.shell;
   static int watchIndex(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Tabs>()?.index ?? 1;
+  static int routeIndex(BuildContext context) {
+    final tabs = context.getInheritedWidgetOfExactType<_Tabs>();
+    final navigator = Navigator.maybeOf(context);
+    final index =
+        tabs?.shell._keys.indexWhere((key) => key.currentState == navigator) ??
+        -1;
+    return index < 0 ? tabs?.index ?? 1 : index;
+  }
+
   @override
   bool updateShouldNotify(_Tabs oldWidget) => index != oldWidget.index;
 }

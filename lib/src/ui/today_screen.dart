@@ -79,7 +79,7 @@ class _TodayScreen extends StatelessWidget {
                 onTap: () => _Tabs.of(context).select(1),
               ),
               _Stat('Protein', _loggedValue(totals, Nutrient.protein)),
-              const _Stat('Steps', 'Unknown'),
+              const _StepsStat('Steps'),
               _Stat(
                 'Water',
                 '${data.waterMl} ml',
@@ -103,6 +103,7 @@ class _TodayScreen extends StatelessWidget {
               icon: Icons.event_note_outlined,
               onTap: () => _openPlan(context, day),
             ),
+            _ActivityShortcuts(day: day),
             _Tile(
               title: 'Pain and strain',
               subtitle: data.issues.isEmpty
@@ -369,89 +370,6 @@ class _CheckInScreenState extends State<_CheckInScreen> {
           onPressed: _leaving || _pending.isNotEmpty ? null : _continue,
           child: const Text('See my plan'),
         ),
-      ],
-    ),
-  );
-}
-
-class _TrainScreen extends StatelessWidget {
-  const _TrainScreen();
-  @override
-  Widget build(BuildContext context) => _Data<Profile>(
-    query: 'train',
-    load: (store) => store.profile(),
-    builder: (context, profile) {
-      final clock = _AppScope.read(context).clock;
-      final routine = profile.routine;
-      return _Page(
-        children: [
-          const _Heading('Training routine'),
-          _Tile(
-            title: 'Today’s movement',
-            subtitle: 'Review the session or choose Plan B',
-            icon: Icons.fitness_center,
-            onTap: () => _openPlan(context, clock.today),
-          ),
-          _Tile(
-            title: routine.gym,
-            subtitle: profile.confirmedRoutine
-                ? routine.days.isEmpty
-                      ? 'Flexible week'
-                      : _weekdayLabels(routine.days).join(' · ')
-                : 'Choose your training days and available time',
-            icon: Icons.calendar_today_outlined,
-            onTap: () => _push(
-              context,
-              _RoutineEditor(profile: profile),
-              '/settings/routine',
-            ),
-          ),
-          _Tile(
-            title: 'Pain and strain',
-            subtitle: 'Reports and movement impact',
-            icon: Icons.healing_outlined,
-            onTap: () => _push(context, const _IssuesScreen(), '/symptoms'),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class _ProgressScreen extends StatelessWidget {
-  const _ProgressScreen();
-  @override
-  Widget build(BuildContext context) => _Data<List<Measurement>>(
-    query: 'measurements',
-    load: (store) => store.measurements(),
-    builder: (context, records) => _Page(
-      children: [
-        const _Heading('Progress'),
-        _Tile(
-          title: 'Review my week',
-          subtitle: 'Coverage and an optional AI draft',
-          icon: Icons.calendar_view_week_outlined,
-          onTap: () =>
-              _push(context, const _WeeklyScreen(), '/progress/weekly'),
-        ),
-        FilledButton(
-          onPressed: () => _push(
-            context,
-            const _MeasurementEditor(),
-            '/progress/measurements',
-          ),
-          child: const Text('Add measurements'),
-        ),
-        const _Section('Measurement history'),
-        if (records.isEmpty)
-          const _Note('Add a measurement to start your history.'),
-        for (final record in records)
-          _Tile(
-            title: '${record.metric.label} · ${record.display}',
-            subtitle:
-                '${_date(record.day, format: 'd MMM y')} · ${record.source}',
-            icon: Icons.straighten,
-          ),
       ],
     ),
   );

@@ -17,6 +17,8 @@ class MainActivity : FlutterActivity() {
     private var permissionRequest: Pair<Int, MethodChannel.Result>? = null
     private val photoDecoder = Executors.newSingleThreadExecutor()
     private val voice by lazy { DeviceVoice(this) }
+    private val audio by lazy { AudioBridge(this, photoDecoder) }
+    private val steps by lazy { StepsBridge(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +26,8 @@ class MainActivity : FlutterActivity() {
         val secrets = GatewaySecrets(this)
         MethodChannel(messenger, "transformation/private").setMethodCallHandler(secrets::handle)
         MethodChannel(messenger, "transformation/voice").setMethodCallHandler(voice::handle)
+        MethodChannel(messenger, "transformation/audio").setMethodCallHandler(audio::handle)
+        MethodChannel(messenger, "transformation/steps").setMethodCallHandler(steps::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "transformation/local")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -52,6 +56,11 @@ class MainActivity : FlutterActivity() {
         withPrivatePhoto(path, result, FoodBarcode::read)
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AudioBridge.pickerCode) audio.pickerResult(resultCode, data)
+    }
+
     private fun withPrivatePhoto(path: String?, result: MethodChannel.Result, action: (File) -> Any) {
         val profile = if (packageName.endsWith(".fixtures")) "fixtures" else "personal"
         photoDecoder.execute {
@@ -69,6 +78,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         voice.close()
+        steps.permissionResult()
         photoDecoder.shutdown()
         super.onDestroy()
     }
@@ -108,6 +118,10 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == StepsBridge.requestCode) {
+            steps.permissionResult()
+            return
+        }
         if (requestCode == DeviceVoice.requestCode) {
             voice.permissionResult(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
             return

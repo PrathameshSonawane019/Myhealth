@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:transformation/src/audio.dart';
 import 'package:transformation/src/coach_models.dart';
 import 'package:transformation/src/capture.dart';
 import 'package:transformation/src/domain.dart';
 import 'package:transformation/src/food.dart';
 import 'package:transformation/src/food_device.dart';
 import 'package:transformation/src/store.dart';
+import 'package:transformation/src/steps.dart';
+import 'package:transformation/src/training.dart';
 import 'package:transformation/src/ui/app.dart';
 import 'package:transformation/src/voice_device.dart';
 
@@ -45,11 +48,76 @@ class _FixtureVoice implements VoiceDevice {
   Future<void> stopSpeaking() async {}
 }
 
+class _FixtureAudio implements AudioDevice {
+  AudioPlayback state = idleAudio;
+  @override
+  Future<List<AudioDocument>> pick({required bool multiple}) async => const [
+    AudioDocument('content://test/talk01', 'Test talk 01'),
+  ];
+  @override
+  Future<AudioPlayback> playback() async => state;
+  @override
+  Future<void> play(AudioTrack track) async {
+    state = (
+      trackId: track.id,
+      positionMs: 20000,
+      durationMs: 90000,
+      playing: true,
+      loading: false,
+      completed: false,
+      seekable: true,
+      error: null,
+    );
+  }
+
+  @override
+  Future<void> pause() async => state = (
+    trackId: state.trackId,
+    positionMs: state.positionMs,
+    durationMs: state.durationMs,
+    playing: false,
+    loading: false,
+    completed: false,
+    seekable: true,
+    error: null,
+  );
+  @override
+  Future<void> seek(int positionMs) async => state = (
+    trackId: state.trackId,
+    positionMs: positionMs,
+    durationMs: state.durationMs,
+    playing: state.playing,
+    loading: false,
+    completed: false,
+    seekable: true,
+    error: null,
+  );
+  @override
+  Future<void> openPlaylist(Uri playlist) async {}
+}
+
+class _FixtureSteps implements StepsDevice {
+  bool allowed = false;
+  @override
+  Future<void> allow() async {
+    allowed = true;
+  }
+
+  @override
+  Future<void> manage() async {}
+  @override
+  Future<StepsRead> read(StepsWindow window) async => allowed
+      ? (status: StepsStatus.ready, count: 4178)
+      : (status: StepsStatus.permission, count: null);
+}
+
 Future<LocalStore> _launch(
   WidgetTester tester,
   StoreMode mode, {
   double textScale = 1,
   VoiceDevice voice = const AndroidVoice(),
+  AudioDevice audio = const AndroidAudio(),
+  StepsDevice? steps,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(412, 915);
@@ -66,6 +134,8 @@ Future<LocalStore> _launch(
       openStore: () async => store,
       foodDevice: const _DeniedCameraDevice(),
       voiceDevice: voice,
+      audioDevice: audio,
+      stepsDevice: steps,
     ),
   );
   await tester.pumpAndSettle();
@@ -92,6 +162,111 @@ Future<void> _unmount(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Today connects Health Connect and Walk shows the same step total',
+    (tester) async {
+      final steps = _FixtureSteps();
+      await _launch(tester, StoreMode.fixtures, steps: steps);
+      await _tap(tester, find.text('Steps'));
+      expect(find.text('Health Connect steps'), findsOneWidget);
+      expect(steps.allowed, isFalse);
+      await _tap(tester, find.text('Allow steps'));
+      expect(find.text('4,178'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Back'));
+      expect(find.text('4,178'), findsOneWidget);
+      await _tap(tester, find.text('Walk and listen'));
+      expect(find.text('Today’s steps'), findsOneWidget);
+      expect(find.text('4,178'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'training week starts a workout and logs and wraps up a partial session',
+    (tester) async {
+      final store = await _launch(tester, StoreMode.fixtures);
+      await _tap(tester, find.text('Train'));
+      expect(find.text('Training week'), findsOneWidget);
+      await _tap(tester, find.text('Review session'));
+      await _tap(tester, find.text('Start workout'));
+      expect(find.text('Live workout'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Load'), '25,5');
+      await _tap(tester, find.text('Complete set'));
+      expect((await store.activeWorkout())!.sets.single.loadKg, 25.5);
+      await _tap(tester, find.text('End rest'));
+      await _tap(tester, find.text('Pause workout'));
+      expect((await store.activeWorkout())!.status, ActivityStatus.paused);
+      await _tap(tester, find.text('Finish workout'));
+      await _tap(tester, find.text('Finish partial'));
+      expect(await store.activeWorkout(), isNull);
+      expect(find.text('Workout summary'), findsOneWidget);
+      expect(
+        (await store.activePlan(_day))!.movement!.status,
+        ActionStatus.partial,
+      );
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'playing an imported episode leaves a timed walk running and pausing a walk keeps audio playing',
+    (tester) async {
+      final audio = _FixtureAudio();
+      final store = await _launch(tester, StoreMode.fixtures, audio: audio);
+      await _tap(tester, find.text('Train'));
+      await _tap(tester, find.text('Walk and listen'));
+      await _tap(tester, find.text('Start walk'));
+      expect((await store.activeWalk())!.status, ActivityStatus.running);
+      await _tap(tester, find.text('Audio library'));
+      await _tap(tester, find.text('Add audio files'));
+      await _tap(tester, find.text('Play audio'));
+      expect(audio.state.playing, isTrue);
+      expect((await store.activeWalk())!.status, ActivityStatus.running);
+      await _tap(tester, find.byTooltip('Back'));
+      await _tap(tester, find.text('Pause walk'));
+      expect((await store.activeWalk())!.status, ActivityStatus.paused);
+      expect(audio.state.playing, isTrue);
+      await _tap(tester, find.text('Finish walk'));
+      await _tap(tester, find.text('Save without rating'));
+      expect(
+        (await store.walksBetween(_day, _day)).single.status,
+        ActivityStatus.partial,
+      );
+      expect(audio.state.playing, isTrue);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'progress log shows dated source and withholds a sparse weight trend',
+    (tester) async {
+      final store = await _launch(tester, StoreMode.fixtures);
+      await _tap(tester, find.text('Progress'));
+      await _tap(tester, find.text('Add measurements'));
+      await tester.enterText(find.widgetWithText(TextField, 'Weight'), '72,4');
+      await _tap(tester, find.text('Save measurements'));
+      expect(
+        (await store.measurements())
+            .where(
+              (record) => record.metric == Metric.weight && record.day == _day,
+            )
+            .single
+            .value,
+        72.4,
+      );
+      expect(
+        find.textContaining('A 7-day trend needs at least three'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('72.4 kg · Manual entry'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    },
+  );
+
   testWidgets('Coach offers editable dictation and previews a plan change', (
     tester,
   ) async {

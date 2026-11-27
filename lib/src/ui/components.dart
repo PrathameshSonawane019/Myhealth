@@ -197,12 +197,14 @@ class _Tile extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.onTap,
+    this.trailing,
     this.attention = false,
   });
   final String title;
   final String? subtitle;
   final IconData? icon;
   final VoidCallback? onTap;
+  final Widget? trailing;
   final bool attention;
 
   @override
@@ -247,7 +249,9 @@ class _Tile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onTap != null) ...[
+              if (trailing case final widget?)
+                widget
+              else if (onTap != null) ...[
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right, color: color, size: 21),
               ],
@@ -395,7 +399,7 @@ class _Stat extends StatelessWidget {
 
 class _Stats extends StatelessWidget {
   const _Stats(this.children);
-  final List<_Stat> children;
+  final List<Widget> children;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -507,6 +511,8 @@ Future<T?> _attempt<T>(
   } on RuleViolation catch (error) {
     if (context.mounted) _notice(context, error.message);
   } on AiFailure catch (error) {
+    if (context.mounted) _notice(context, error.message);
+  } on AudioFailure catch (error) {
     if (context.mounted) _notice(context, error.message);
   } catch (_) {
     if (context.mounted) {

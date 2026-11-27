@@ -93,11 +93,22 @@ class _SettingsScreen extends StatelessWidget {
           onTap: () => _openWater(context),
         ),
         _Tile(
+          title: 'Health Connect steps',
+          icon: Icons.directions_walk,
+          onTap: () => _openSteps(context),
+        ),
+        _Tile(
           title: 'Coach settings',
           subtitle: 'AI connection, sharing and dictation',
           icon: Icons.lock_outline,
           onTap: () =>
               _push(context, const _GatewayScreen(), '/settings/coach'),
+        ),
+        _Tile(
+          title: 'Audio library',
+          subtitle: 'Local episodes and YouTube playlist',
+          icon: Icons.headphones,
+          onTap: () => _openAudio(context),
         ),
         const _Note('English · Metric · Europe/Berlin'),
       ],
@@ -419,8 +430,23 @@ class _MeasurementEditorState extends State<_MeasurementEditor> {
             if (selected != null && mounted) setState(() => _day = selected);
           },
         ),
-        for (final metric in Metric.values)
+        for (final metric in [Metric.weight, Metric.waist, Metric.fat])
           _decimalField(_fields[metric]!, metric.label, unit: metric.unit),
+        ExpansionTile(
+          title: const Text('Other measurements'),
+          children: _spaced([
+            for (final metric in [
+              Metric.muscle,
+              Metric.chest,
+              Metric.hip,
+              Metric.arm,
+              Metric.thigh,
+              Metric.height,
+              Metric.age,
+            ])
+              _decimalField(_fields[metric]!, metric.label, unit: metric.unit),
+          ]),
+        ),
         FilledButton(
           onPressed: _saving ? null : _save,
           child: const Text('Save measurements'),

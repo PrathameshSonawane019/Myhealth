@@ -3,14 +3,19 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 part 'shopping_schema.dart';
 part 'coach_schema.dart';
+part 'training_schema.dart';
 
 class TransformationDatabase extends GeneratedDatabase {
-  TransformationDatabase(super.executor) : schemaVersion = 3;
+  TransformationDatabase(super.executor) : schemaVersion = 5;
 
   @visibleForTesting
   TransformationDatabase.phaseOne(super.executor) : schemaVersion = 1;
   @visibleForTesting
   TransformationDatabase.phaseTwo(super.executor) : schemaVersion = 2;
+  @visibleForTesting
+  TransformationDatabase.phaseThree(super.executor) : schemaVersion = 3;
+  @visibleForTesting
+  TransformationDatabase.phaseFour(super.executor) : schemaVersion = 4;
 
   @override
   final int schemaVersion;
@@ -30,15 +35,19 @@ class TransformationDatabase extends GeneratedDatabase {
         }
         if (schemaVersion >= 2) await _run(_schemaV2);
         if (schemaVersion >= 3) await _run(_schemaV3);
+        if (schemaVersion >= 4) await _run(_schemaV4);
+        if (schemaVersion >= 5) await customStatement(_stepTotals);
       });
     },
     onUpgrade: (_, from, to) async {
-      if (from < 1 || to > 3 || from >= to) {
+      if (from < 1 || to > 5 || from >= to) {
         throw StateError('Unsupported diary schema upgrade from $from to $to.');
       }
       await transaction(() async {
         if (from < 2 && to >= 2) await _run(_schemaV2);
         if (from < 3 && to >= 3) await _run(_schemaV3);
+        if (from < 4 && to >= 4) await _run(_schemaV4);
+        if (from < 5 && to >= 5) await customStatement(_stepTotals);
       });
     },
     beforeOpen: (_) async {
@@ -53,6 +62,16 @@ class TransformationDatabase extends GeneratedDatabase {
     }
   }
 }
+
+const _stepTotals = '''
+  CREATE TABLE step_totals (
+    profile_id TEXT NOT NULL REFERENCES profiles(id),
+    local_date TEXT NOT NULL,
+    count INTEGER CHECK (count >= 0),
+    checked_at INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, local_date)
+  ) STRICT
+''';
 
 const _schemaV1 = [
   '''

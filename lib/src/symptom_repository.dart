@@ -36,6 +36,8 @@ extension SymptomRepository on LocalStore {
         note: row.read('note'),
         origin: row.read('origin'),
         previousIssueId: row.readNullable('previous_issue_id'),
+        workoutId: row.readNullable('workout_id'),
+        exerciseKey: row.readNullable('exercise_key'),
       ),
       createdAt: _fromEpoch(row.read('created_at')),
       latest: IssueUpdate.values.byName(row.read('latest')),
@@ -64,13 +66,29 @@ extension SymptomRepository on LocalStore {
           );
         }
       }
+      if (input.workoutId case final workoutId?) {
+        final session = await workout(workoutId);
+        if (session == null ||
+            !session.status.active ||
+            (input.exerciseKey != null &&
+                session.current?.exercise.name != input.exerciseKey)) {
+          throw const RuleViolation(
+            'Open the current workout to attach a pain report.',
+          );
+        }
+        if (session.status == ActivityStatus.running) {
+          await _pauseWorkout(session);
+        }
+      } else if (input.exerciseKey != null) {
+        throw const RuleViolation('The exercise requires a linked workout.');
+      }
       final id = newId();
       await _sql(
         '''
         INSERT INTO symptom_issues (
           id, profile_id, area, side, trigger, onset_date, severity, original_impact, impact,
-          note, origin, previous_issue_id, latest, created_at, created_day
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reported', ?, ?)
+          note, origin, previous_issue_id, latest, created_at, created_day, workout_id, exercise_key
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reported', ?, ?, ?, ?)
       ''',
         [
           id,
@@ -87,6 +105,8 @@ extension SymptomRepository on LocalStore {
           input.previousIssueId,
           _now,
           day,
+          input.workoutId,
+          input.exerciseKey,
         ],
       );
       await _addIssueEvent(id, IssueUpdate.reported);

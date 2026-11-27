@@ -1,6 +1,6 @@
 # Transformation
 
-Transformation is an Android-first Flutter diary for the Samsung Galaxy S24 Ultra. Phase 3 adds a private Astra gateway, coaching and weekly drafts, nutrition extraction, dictation, and read-aloud.
+Transformation is an Android-first Flutter diary for the Samsung Galaxy S24 Ultra. Phase 4 adds workout logging, timed walks, an audio library, and progress views. The diary also includes nutrition, hydration, and optional Astra coaching.
 
 ## Build and verify
 
@@ -25,7 +25,7 @@ To build with a private starter profile, use `flutter build apk --debug --flavor
 
 Run the fixture flavor with `flutter run --flavor fixtures`. It installs alongside the personal app as `de.sonawane.transformation.fixtures` and shows a development label. Each flavor opens a different SQLite file under Android’s private no-backup directory. Each file also records its profile type. Automated tests create in-memory or temporary databases.
 
-Phase 3 keeps the personal package ID and upgrades the SQLite schema to version 3. The migration preserves confirmed portions, nutrient snapshots, drafts, meal plans, groceries, and capture preferences. The fixture flavor uses local development replies alongside its separate diary.
+The personal app keeps its Android package ID. The current SQLite schema is version 5 and preserves earlier diary records and Coach preferences. The fixture flavor uses a separate diary and local development replies.
 
 ## Daily flow
 
@@ -48,6 +48,20 @@ Phase 3 keeps the personal package ID and upgrades the SQLite schema to version 
 - Plan proposals show the current and proposed values. **Apply change** rechecks the plan and current constraints. The local pain and strain rules guide affected movement. Meal changes use your existing grocery reconciliation.
 - **Review my week** shows the diary summary locally. Generating the draft sends that summary to the gateway. It produces a review you can read or listen to.
 - Dictation uses the on-device Android speech recognizer on API 31 or higher. Read-aloud uses an installed offline Android voice. Set English or German under **Coach settings**. Android requests the microphone when you first dictate. You can edit the transcription before sending.
+
+## Training, walks, and progress
+
+- **Train** shows a dated training week. Review a starter template, choose the short workout, or preview and confirm a move to a new time or day. **Live workout** prefills the last logged load and reps. Completing a set saves it and starts rest. You can undo the latest set, extend or end rest, swap before logging sets for an exercise, and finish partial. A pain report from the workout pauses it and links the exercise. The timer and saved sets restore from the diary.
+- **Walk and listen** opens from Today or Train. Choose a duration, start, pause, resume, and save the actual time with an optional effort rating. Playback and walking have separate controls.
+- **Audio library** accepts local audio selected through Android’s file picker. It saves the episode order and remembers positions. If a file moves, relink the episode to keep its position. Android’s media session exposes playback controls during background playback. [Android media controls](https://developer.android.com/media/implement/surfaces/mobile)
+- A saved **YouTube playlist** opens in YouTube or a browser. YouTube manages its playback position and account features. The app uses files you select for offline listening. [YouTube background play](https://support.google.com/youtube/answer/6308116)
+- **Progress** shows dated weight, waist, estimated body fat, heaviest logged loads by exercise, and body check-ins. The weight chart shows a seven-day average when at least three distinct weigh-in days support it. Measurements can be corrected with the original record retained. Progress photos are optional private copies. **Weekly review** works offline for current and past weeks and offers an optional Coach draft.
+
+## Health Connect steps
+
+Tap **Steps** on Today, then **Allow steps** and grant the Android read permission. The same total appears on **Walk and listen**. The app uses Health Connect’s aggregate for the current Berlin calendar day, so overlapping sources follow your Health Connect priority settings. This connection uses the Android 14 or newer system service. [Android Health Connect aggregation](https://developer.android.com/health-and-fitness/health-connect/aggregate-data)
+
+The app refreshes while in use and when you return to it. The step screen shows the last successful check and offers **Refresh steps** and **Manage Health Connect access**. Step totals are saved in the private diary.
 
 ## Connect the private gateway
 

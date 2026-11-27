@@ -92,7 +92,11 @@ enum Metric {
   height('Height', 'cm'),
   waist('Waist', 'cm'),
   fat('Estimated body fat', '%'),
-  muscle('Estimated skeletal muscle', 'kg');
+  muscle('Estimated skeletal muscle', 'kg'),
+  chest('Chest', 'cm'),
+  hip('Hip', 'cm'),
+  arm('Arm', 'cm'),
+  thigh('Thigh', 'cm');
 
   const Metric(this.label, this.unit);
   final String label;
@@ -100,11 +104,19 @@ enum Metric {
 }
 
 class Measurement {
-  const Measurement(this.metric, this.value, this.day, this.source);
+  const Measurement(
+    this.metric,
+    this.value,
+    this.day,
+    this.source, {
+    this.id,
+    this.correctionOf,
+  });
   final Metric metric;
   final double value;
   final String day;
   final String source;
+  final String? id, correctionOf;
   String get display =>
       '${amountText(value)}${metric.unit == '%' ? '' : ' '}${metric.unit}';
 }
@@ -320,6 +332,8 @@ class IssueInput {
     this.note = '',
     this.origin = 'today',
     this.previousIssueId,
+    this.workoutId,
+    this.exerciseKey,
   });
 
   final BodyArea area;
@@ -330,6 +344,7 @@ class IssueInput {
   final Impact? impact;
   final String note, origin;
   final String? previousIssueId;
+  final String? workoutId, exerciseKey;
 }
 
 class Issue {
@@ -368,6 +383,7 @@ class IssueEvent {
 
 enum ActionStatus {
   planned('Planned'),
+  moved('Moved'),
   done('Done'),
   partial('Partial'),
   missed('Missed'),
@@ -391,7 +407,9 @@ class Movement {
   final ActionStatus status;
   final int? minutes, start;
   bool get awaitsReview =>
-      status == ActionStatus.planned || status == ActionStatus.partial;
+      status == ActionStatus.planned ||
+      status == ActionStatus.moved ||
+      status == ActionStatus.partial;
   String get title =>
       status == ActionStatus.rested ? 'Rest day' : '$gym session';
 }
@@ -404,8 +422,9 @@ class DayPlan {
     required this.createdAt,
     required this.reason,
     required this.movement,
+    this.source = 'routine',
   });
-  final String id, day, reason;
+  final String id, day, reason, source;
   final int revision;
   final DateTime createdAt;
   final Movement? movement;

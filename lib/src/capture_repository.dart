@@ -98,12 +98,7 @@ extension CaptureRepository on LocalStore {
     return File.fromUri(dir.uri.resolve(key));
   }
 
-  Future<MealDraft> attachPhoto(
-    MealDraft draft,
-    File source,
-    PhotoRole role, {
-    bool fromGallery = false,
-  }) async {
+  Future<String> _copyPrivatePhoto(File source) async {
     final dir = _mediaDirectory;
     if (dir == null) throw const RuleViolation('Photo storage is unavailable.');
     final size = await source.length();
@@ -127,7 +122,23 @@ extension CaptureRepository on LocalStore {
     final key = '${newId()}.$extension';
     await dir.create(recursive: true);
     final target = mediaFile(key)!;
+    try {
+      await source.copy(target.path);
+    } catch (_) {
+      await _removeUnusedPhoto(key);
+      rethrow;
+    }
+    return key;
+  }
+
+  Future<MealDraft> attachPhoto(
+    MealDraft draft,
+    File source,
+    PhotoRole role, {
+    bool fromGallery = false,
+  }) async {
     final capture = draft.capture!;
+    final key = await _copyPrivatePhoto(source);
     final old = role == PhotoRole.primary
         ? capture.image
         : capture.ingredientsImage;
@@ -137,7 +148,6 @@ extension CaptureRepository on LocalStore {
           : capture.copyWith(ingredientsImage: key),
     );
     try {
-      await source.copy(target.path);
       await _write(() async {
         if (await _wasSubmitted(draft.id)) {
           throw const RuleViolation('This draft has already been saved.');
@@ -253,9 +263,10 @@ extension CaptureRepository on LocalStore {
             WHERE f.profile_id = ?
         )
         SELECT 1 FROM attachments WHERE json_extract(info, '$.image') = ?
-          OR json_extract(info, '$.ingredientsImage') = ? LIMIT 1
+          OR json_extract(info, '$.ingredientsImage') = ?
+        UNION ALL SELECT 1 FROM progress_photos WHERE profile_id = ? AND media_key = ? LIMIT 1
       ''',
-        [_profileId, _profileId, _profileId, key!, key],
+        [_profileId, _profileId, _profileId, key!, key, _profileId, key],
       );
       if (ref == null && await file.exists()) await file.delete();
     } on FileSystemException {

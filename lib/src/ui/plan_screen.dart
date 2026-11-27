@@ -184,6 +184,29 @@ class _MovementScreen extends StatelessWidget {
             )
           else if (data.decision.review == MovementReview.restrictions)
             _Note(data.profile.restrictions, attention: true),
+          if (movement.status != ActionStatus.rested)
+            _Data(
+              query: ('movement workout', movement.id),
+              load: (store) async =>
+                  (workout: await store.workoutForAction(movement.id)),
+              builder: (context, data) {
+                final workout = data.workout;
+                if (workout == null && movement.status == ActionStatus.done) {
+                  return const SizedBox.shrink();
+                }
+                return _Tile(
+                  title: workout == null
+                      ? 'Preview workout'
+                      : workout.status.active
+                      ? 'Resume workout'
+                      : 'View workout log',
+                  icon: Icons.fitness_center,
+                  onTap: () => workout == null
+                      ? _previewWorkout(context, day)
+                      : _openWorkout(context, workout.id),
+                );
+              },
+            ),
           if (movement.status != ActionStatus.rested) ...[
             _Tile(
               title: 'Report pain or strain',

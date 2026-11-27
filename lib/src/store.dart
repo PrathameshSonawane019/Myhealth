@@ -7,15 +7,20 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import 'ai_contracts.dart';
+import 'audio.dart';
 import 'capture.dart';
 import 'coach_models.dart';
 import 'database.dart';
 import 'domain.dart';
 import 'food.dart';
 import 'meal_catalog.dart';
+import 'progress.dart';
 import 'recipes.dart';
 import 'shopping.dart';
+import 'steps.dart';
+import 'training.dart';
 
+part 'audio_repository.dart';
 part 'capture_repository.dart';
 part 'coach_repository.dart';
 part 'day_repository.dart';
@@ -23,9 +28,12 @@ part 'diary_repository.dart';
 part 'extraction_repository.dart';
 part 'personal_setup.dart';
 part 'profile_repository.dart';
+part 'progress_repository.dart';
 part 'recipe_repository.dart';
 part 'shopping_repository.dart';
+part 'step_repository.dart';
 part 'symptom_repository.dart';
+part 'training_repository.dart';
 
 class LocalStore extends ChangeNotifier {
   LocalStore._(this._db, this.mode, this.clock, this._mediaDirectory);

@@ -43,9 +43,16 @@ Widget _issueTile(BuildContext context, Issue issue) => _Tile(
 );
 
 class _IssueForm extends StatefulWidget {
-  const _IssueForm({required this.origin, this.previous});
+  const _IssueForm({
+    required this.origin,
+    this.previous,
+    this.workoutId,
+    this.exercise,
+  });
   final String origin;
   final Issue? previous;
+  final String? workoutId;
+  final Exercise? exercise;
   @override
   State<_IssueForm> createState() => _IssueFormState();
 }
@@ -93,6 +100,8 @@ class _IssueFormState extends State<_IssueForm> {
           note: _note.text,
           origin: widget.origin,
           previousIssueId: widget.previous?.id,
+          workoutId: widget.workoutId,
+          exerciseKey: widget.exercise?.name,
         ),
       ),
     );
@@ -112,7 +121,7 @@ class _IssueFormState extends State<_IssueForm> {
         'Report pain or strain',
         kicker: widget.origin == 'check_in'
             ? 'Today · Check-in'
-            : 'Pain and strain',
+            : widget.exercise?.label ?? 'Pain and strain',
         back: true,
       ),
       _Tile(
@@ -268,6 +277,20 @@ class _IssueScreenState extends State<_IssueScreen> {
             icon: Icons.healing_outlined,
             attention: issue.active,
           ),
+          if (issue.input.workoutId case final id?)
+            _Tile(
+              title: 'Linked workout',
+              subtitle:
+                  Exercise.values
+                      .where(
+                        (exercise) => exercise.name == issue.input.exerciseKey,
+                      )
+                      .firstOrNull
+                      ?.label ??
+                  'Pain or strain during training',
+              icon: Icons.fitness_center,
+              onTap: () => _openWorkout(context, id),
+            ),
           if (issue.active && issue.latest == IssueUpdate.worse)
             const _Note(
               'Pause the affected activity. Consider getting advice from a health professional about worsening symptoms.',

@@ -168,7 +168,9 @@ extension CoachRepository on LocalStore {
       facts[movement.id] =
           '${_coachText(movement.title, 120)} · ${movement.status.label}'
           '${movement.minutes == null ? '' : ' · ${movement.minutes} minutes'}.';
-      if (decision.canRecommend && movement.status != ActionStatus.done) {
+      if (decision.canRecommend &&
+          movement.status != ActionStatus.done &&
+          await workoutForAction(movement.id) == null) {
         target = CoachMovement(
           movement.id,
           data.plan!.revision,
@@ -290,10 +292,25 @@ extension CoachRepository on LocalStore {
     return choices;
   }
 
-  Future<WeekEvidence> currentWeekEvidence() => _db.transaction(() async {
-    final end = clock.today;
-    final weekday = BerlinClock.parseDay(end).weekday;
-    final start = BerlinClock.shiftDay(end, 1 - weekday);
+  Future<WeekEvidence> currentWeekEvidence({
+    String? weekOf,
+  }) => _db.transaction(() async {
+    final today = clock.today;
+    final selected = weekOf ?? today;
+    final start = BerlinClock.shiftDay(
+      selected,
+      1 - BerlinClock.parseDay(selected).weekday,
+    );
+    if (start.compareTo(today) > 0) {
+      throw const RuleViolation('Choose this week or an earlier week.');
+    }
+    final lastDay = BerlinClock.shiftDay(start, 6);
+    final end = lastDay.compareTo(today) > 0 ? today : lastDay;
+    final days =
+        BerlinClock.parseDay(
+          end,
+        ).difference(BerlinClock.parseDay(start)).inDays +
+        1;
     final facts = <String, String>{};
     for (final (table, date, condition, fact) in [
       ('checkin_answers', 'local_date', '', 'check-in answers were recorded'),
@@ -315,19 +332,22 @@ extension CoachRepository on LocalStore {
         [_profileId, start, end],
       );
       facts['week:$table:$start'] =
-          '${row!.read<int>('days')} of $weekday days had records where $fact.';
+          '${row!.read<int>('days')} of $days days had records where $fact.';
     }
-    final workouts = await _rows(
-      '''
-      SELECT a.status, COUNT(*) AS sessions FROM day_actions a JOIN day_plans p ON p.id = a.plan_id
-      WHERE p.profile_id = ? AND p.local_date BETWEEN ? AND ?
-        AND a.status IN ('done','partial','missed') GROUP BY a.status
-    ''',
-      [_profileId, start, end],
-    );
-    if (workouts.isNotEmpty) {
-      facts['week:movement:$start'] =
-          'Recorded movement outcomes: ${workouts.map((row) => "${row.read<int>('sessions')} ${row.read<String>('status')}").join(', ')}.';
+    final movement = await movementBetween(start, end);
+    facts['week:movement:$start'] =
+        '${movement.done} done, ${movement.partial} partial and ${movement.missed} marked missed across ${movement.planned} saved sessions. ${movement.sets} sets logged.';
+    if (movement.walks > 0) {
+      facts['week:walks:$start'] =
+          '${movement.walks} timed walks saved, ${amountText(movement.walkTime.inSeconds / 60)} minutes total.';
+    }
+    final body = await bodyChecksBetween(start, end);
+    final tired = body
+        .where((check) => check.answer == CheckChoice.tired)
+        .length;
+    if (body.isNotEmpty) {
+      facts['week:body:$start'] =
+          'Body check-ins on ${body.length} of $days days. Tired was recorded on $tired days.';
     }
     final records = await measurements();
     final weighIns = <String, Measurement>{};

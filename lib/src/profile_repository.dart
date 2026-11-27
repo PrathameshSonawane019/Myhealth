@@ -211,16 +211,34 @@ extension ProfileRepository on LocalStore {
 
   Future<List<Measurement>> measurements() async => [
     for (final row in await _rows(
-      'SELECT * FROM measurements WHERE profile_id = ? ORDER BY measured_on DESC, rowid DESC',
+      '''
+      SELECT m.* FROM measurements m WHERE m.profile_id = ? AND m.removed = 0
+      AND NOT EXISTS (SELECT 1 FROM measurements revised WHERE revised.correction_of = m.id)
+      ORDER BY m.measured_on DESC, m.rowid DESC
+      ''',
       [_profileId],
     ))
-      Measurement(
-        Metric.values.byName(row.read('metric')),
-        row.read('value'),
-        row.read('measured_on'),
-        row.read('source'),
-      ),
+      _readMeasurement(row),
   ];
+
+  Measurement _readMeasurement(QueryRow row) => Measurement(
+    Metric.values.byName(row.read('metric')),
+    row.read('value'),
+    row.read('measured_on'),
+    row.read('source'),
+    id: row.read('id'),
+    correctionOf: row.readNullable('correction_of'),
+  );
+
+  void _validateMeasurement(Metric metric, double value) {
+    if (!value.isFinite ||
+        value <= 0 ||
+        (metric == Metric.fat && value > 100)) {
+      throw RuleViolation(
+        'Enter a valid value for ${metric.label.toLowerCase()}.',
+      );
+    }
+  }
 
   Future<void> logMeasurements(String day, Map<Metric, double> values) =>
       _write(() => _insertMeasurements(day, values, 'Manual entry'));
@@ -236,17 +254,12 @@ extension ProfileRepository on LocalStore {
       throw const RuleViolation('Choose today or an earlier measurement date.');
     }
     for (final entry in values.entries) {
-      if (!entry.value.isFinite ||
-          entry.value <= 0 ||
-          (entry.key == Metric.fat && entry.value > 100)) {
-        throw RuleViolation(
-          'Enter a valid value for ${entry.key.label.toLowerCase()}.',
-        );
-      }
+      _validateMeasurement(entry.key, entry.value);
       final duplicate = await _row(
         '''
-        SELECT 1 FROM measurements WHERE profile_id = ? AND measured_on = ?
-          AND metric = ? AND value = ? AND source = ? LIMIT 1
+        SELECT 1 FROM measurements m WHERE profile_id = ? AND measured_on = ?
+          AND metric = ? AND value = ? AND source = ? AND removed = 0
+          AND NOT EXISTS (SELECT 1 FROM measurements revised WHERE revised.correction_of = m.id) LIMIT 1
       ''',
         [_profileId, day, entry.key.name, entry.value, source],
       );
